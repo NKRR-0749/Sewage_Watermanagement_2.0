@@ -405,10 +405,10 @@ function renderPlant(s) {
 // ---------------------------------------------------------------- charts
 const ZOOM_STEPS = [12, 24, 50, 100, 200, 400, 720];
 const EFF_FIXED_Y = {
-  BOD: [0, 40], COD: [0, 150], TSS: [0, 120], TN: [0, 35], FC: [0, 5], pH: [4, 11],
+  BOD: [0, 40], COD: [0, 160], TSS: [0, 120], TN: [0, 40], FC: [0, 4], pH: [4, 12],
 };
 const INF_FIXED_Y = {
-  flow: [0, 1400], BOD: [0, 1200], COD: [0, 2600], TSS: [0, 2000], NH4: [0, 160], pH: [2, 12],
+  flow: [0, 1600], BOD: [0, 1200], COD: [0, 2400], TSS: [0, 2000], NH4: [0, 160], pH: [2, 14],
 };
 
 function updateZoomUi() {
@@ -481,13 +481,18 @@ function lineChart(canvas, { series, limits = [], log = false, shade = null, tru
       }
     });
   }
-  // grid + axis labels
+  // grid + axis labels (constant unit spacing on both X and Y)
   g.strokeStyle = line; g.lineWidth = 1; g.fillStyle = muted; g.font = "11px system-ui, sans-serif";
   for (let k = 0; k <= 4; k++) {
     const v = lo + (hi - lo) * k / 4;
     const yy = yRaw(v);
     g.beginPath(); g.moveTo(L, yy); g.lineTo(W - R, yy); g.stroke();
-    if (!hideAxis) g.fillText(log ? "10^" + v.toFixed(1) : v >= 100 ? v.toFixed(0) : v.toFixed(1), 4, yy + 4);
+    if (!hideAxis) g.fillText(log ? "10^" + v.toFixed(1) : v >= 100 ? v.toFixed(0) : Number.isInteger(v) ? String(v) : v.toFixed(1), 4, yy + 4);
+  }
+  const xTicks = 5;
+  for (let k = 0; k <= xTicks; k++) {
+    const xx = L + (W - L - R) * (k / xTicks);
+    g.beginPath(); g.moveTo(xx, T); g.lineTo(xx, H - B); g.stroke();
   }
   // day / hour ticks across fixed window
   const hoursSlice = S.hours.slice(windowStart, windowStart + n);
