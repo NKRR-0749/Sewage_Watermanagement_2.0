@@ -106,6 +106,7 @@ td.pass { color: var(--ok); font-weight: 600; } td.fail { color: var(--bad); fon
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .tabs button { padding: 3px 9px; font-size: 12px; }
 .tabs button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chart-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
 canvas { width: 100%; display: block; }
 .chart-legend span { margin-right: 12px; }
 

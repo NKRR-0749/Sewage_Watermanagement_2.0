@@ -29,6 +29,7 @@ const $ = (id) => document.getElementById(id);
 const S = {
   opts: null, hours: [], snap: null, running: false, busy: false, total: 0,
   effParam: "BOD", infParam: "flow",
+  chartWindow: 100, yFixed: true,
 };
 
 const EFF_PARAMS = ["BOD", "COD", "TSS", "TN", "FC", "pH"];
@@ -402,7 +403,48 @@ function renderPlant(s) {
 }
 
 // ---------------------------------------------------------------- charts
-const MAX_WINDOW = 100; // Fixed sliding window of recent hours (0 to 100)
+const ZOOM_STEPS = [12, 24, 50, 100, 200, 400, 720];
+const EFF_FIXED_Y = {
+  BOD: [0, 40], COD: [0, 150], TSS: [0, 120], TN: [0, 35], FC: [0, 5], pH: [4, 11],
+};
+const INF_FIXED_Y = {
+  flow: [0, 1400], BOD: [0, 1200], COD: [0, 2600], TSS: [0, 2000], NH4: [0, 160], pH: [2, 12],
+};
+
+function updateZoomUi() {
+  const lbl = $("zoomLabel");
+  if (lbl) lbl.textContent = `View: ${S.chartWindow} h · Y: ${S.yFixed ? "Fixed" : "Auto-fit"}`;
+  const yBtn = $("btnYMode");
+  if (yBtn) {
+    yBtn.textContent = S.yFixed ? "Y: Fixed" : "Y: Auto-fit";
+    yBtn.classList.toggle("on", !S.yFixed);
+  }
+}
+
+$("btnZoomIn").onclick = () => {
+  const smaller = ZOOM_STEPS.filter((w) => w < S.chartWindow);
+  if (smaller.length) S.chartWindow = smaller[smaller.length - 1];
+  updateZoomUi();
+  drawCharts();
+};
+$("btnZoomOut").onclick = () => {
+  const maxW = Math.max(S.total || 720, 100);
+  const larger = ZOOM_STEPS.filter((w) => w > S.chartWindow && w <= maxW);
+  S.chartWindow = larger.length ? larger[0] : maxW;
+  updateZoomUi();
+  drawCharts();
+};
+$("btnYMode").onclick = () => {
+  S.yFixed = !S.yFixed;
+  updateZoomUi();
+  drawCharts();
+};
+$("btnZoomReset").onclick = () => {
+  S.chartWindow = 100;
+  S.yFixed = true;
+  updateZoomUi();
+  drawCharts();
+};
 
 function lineChart(canvas, { series, limits = [], log = false, shade = null, truth = null, fixedMin = null, fixedMax = null, hideAxis = false, windowStart = 0 }) {
   const dpr = window.devicePixelRatio || 1;
@@ -412,7 +454,7 @@ function lineChart(canvas, { series, limits = [], log = false, shade = null, tru
   g.scale(dpr, dpr);
   g.clearRect(0, 0, W, H);
   const L = 46, R = 10, T = 8, B = 22;
-  const n = MAX_WINDOW;
+  const n = Math.max(S.chartWindow, 2);
   const tf = (v) => (log ? Math.log10(Math.max(v, 1)) : v);
   let vals = series.flatMap((s) => s.data.filter((v) => v !== null).map(tf));
   limits.forEach((l) => vals.push(tf(l.value)));
@@ -420,7 +462,7 @@ function lineChart(canvas, { series, limits = [], log = false, shade = null, tru
   let hi = fixedMax !== null ? fixedMax : Math.max(...vals, 1);
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) { lo = 0; hi = 1; }
   if (hi - lo < 1e-9) hi = lo + 1;
-  hi += (hi - lo) * 0.06;
+  if (fixedMax === null) hi += (hi - lo) * 0.06;
   const x = (i) => L + (W - L - R) * (i / (n - 1 || 1));
   const y = (v) => T + (H - T - B) * (1 - (tf(v) - lo) / (hi - lo));
   const yRaw = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
@@ -448,17 +490,22 @@ function lineChart(canvas, { series, limits = [], log = false, shade = null, tru
     if (!hideAxis) g.fillText(log ? "10^" + v.toFixed(1) : v >= 100 ? v.toFixed(0) : v.toFixed(1), 4, yy + 4);
   }
   // day / hour ticks across fixed window
-  const hoursSlice = S.hours.slice(windowStart, windowStart + MAX_WINDOW);
+  const hoursSlice = S.hours.slice(windowStart, windowStart + n);
   hoursSlice.forEach((h, i) => {
-    if (h.t.endsWith("00:00") || (n <= 100 && i % 24 === 0)) {
-      g.fillText(h.t.slice(5, 10), x(i) - 14, H - 4);
+    if (h.t.endsWith("00:00") || (n <= 48 && i % 6 === 0) || (n > 48 && n <= 100 && i % 24 === 0)) {
+      g.fillText(n <= 48 ? h.t.slice(11, 16) : h.t.slice(5, 10), x(i) - 14, H - 4);
     }
   });
+  // clip plot area so spikes above fixed Y don't draw outside the chart
+  g.save();
+  g.beginPath();
+  g.rect(L, T, W - L - R, H - T - B);
+  g.clip();
   // limit lines
   limits.forEach((l) => {
     g.strokeStyle = css("--bad"); g.setLineDash([5, 4]); g.beginPath();
     g.moveTo(L, y(l.value)); g.lineTo(W - R, y(l.value)); g.stroke(); g.setLineDash([]);
-    g.fillStyle = css("--bad"); g.fillText(l.label, W - R - g.measureText(l.label).width - 2, y(l.value) - 4);
+    g.fillStyle = css("--bad"); g.fillText(l.label, W - R - g.measureText(l.label).width - 2, Math.max(T + 11, y(l.value) - 4));
   });
   // series
   series.forEach((s) => {
@@ -473,11 +520,12 @@ function lineChart(canvas, { series, limits = [], log = false, shade = null, tru
     });
     g.stroke(); g.setLineDash([]);
   });
+  g.restore();
 }
 
 function drawCharts() {
   if (!S.hours.length || !S.snap) return;
-  const startIdx = Math.max(0, S.hours.length - MAX_WINDOW);
+  const startIdx = Math.max(0, S.hours.length - S.chartWindow);
   const win = S.hours.slice(startIdx);
 
   const limits = S.opts.norms[S.snap.norms].limits;
@@ -488,14 +536,17 @@ function drawCharts() {
     if (hi !== null) lim.push({ value: hi, label: `limit ${hi}` });
     if (lo !== null) lim.push({ value: lo, label: `min ${lo}` });
   }
+  const effRange = S.yFixed ? (EFF_FIXED_Y[p] || [null, null]) : [null, null];
   lineChart($("chartEff"), {
     series: [{ data: win.map((h) => h.eff[p]), color: css("--accent"), width: 1.8 }],
-    limits: lim, log: p === "FC", windowStart: startIdx,
+    limits: lim, log: p === "FC", fixedMin: effRange[0], fixedMax: effRange[1], windowStart: startIdx,
   });
   const ip = S.infParam;
+  const infRange = S.yFixed ? (INF_FIXED_Y[ip] || [null, null]) : [null, null];
   lineChart($("chartInf"), {
     series: [{ data: win.map((h) => h.inf[ip]), color: css("--water") }],
-    shade: win.map((h) => h.alarm), truth: win.map((h) => h.event), windowStart: startIdx,
+    shade: win.map((h) => h.alarm), truth: win.map((h) => h.event),
+    fixedMin: infRange[0], fixedMax: infRange[1], windowStart: startIdx,
   });
   lineChart($("chartAer"), {
     series: [
@@ -507,7 +558,7 @@ function drawCharts() {
   });
   $("aerLegend").innerHTML = `<span style="color:${css("--water")}">━ DO (0–8 mg/L)</span>
     <span>┅ blowers (0–100%)</span><span style="color:${css("--ok")}">━ bacteria health (0–100%)</span>
-    <span>· last 100 h window · orange/blue strip under influent = true event</span>`;
+    <span>· last ${S.chartWindow} h window · orange/blue strip under influent = true event</span>`;
 }
 window.addEventListener("resize", () => drawCharts());
 
