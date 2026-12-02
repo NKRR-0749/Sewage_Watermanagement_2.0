@@ -29,7 +29,7 @@ const $ = (id) => document.getElementById(id);
 const S = {
   opts: null, hours: [], snap: null, running: false, busy: false, total: 0,
   effParam: "BOD", infParam: "flow",
-  chartWindow: 100, yFixed: true,
+  chartsReady: false, viewStart: 0, viewCount: 0, yFixed: true,
 };
 
 const EFF_PARAMS = ["BOD", "COD", "TSS", "TN", "FC", "pH"];
@@ -125,6 +125,12 @@ async function resetModel() {
   S.total = info.total_hours;
   S.hours = [];
   S.snap = null;
+  S.chartsReady = false;
+  S.viewStart = 0;
+  S.viewCount = 0;
+  $("chartArea").classList.add("hidden");
+  $("chartPlaceholder").classList.remove("hidden");
+  updateZoomUi();
   $("dataLabel").textContent = "Data: " + info.data_label;
   $("msgLog").innerHTML = "";
   $("evalOut").innerHTML = "";
@@ -144,6 +150,7 @@ async function advance(n) {
       stop();
       $("btnRun").textContent = "End of data";
       $("btnRun").disabled = true;
+      showFullCharts();
     }
   } catch (err) {
     stop();
@@ -225,7 +232,7 @@ function render() {
   renderCompliance(s);
   renderKpis(s.summary);
   renderDetection(s);
-  drawCharts();
+  if (S.chartsReady) drawCharts();
 }
 
 function renderCompliance(s) {
@@ -403,7 +410,6 @@ function renderPlant(s) {
 }
 
 // ---------------------------------------------------------------- charts
-const ZOOM_STEPS = [12, 24, 50, 100, 200, 400, 720];
 const EFF_FIXED_Y = {
   BOD: [0, 40], COD: [0, 160], TSS: [0, 120], TN: [0, 40], FC: [0, 4], pH: [4, 12],
 };
@@ -412,8 +418,16 @@ const INF_FIXED_Y = {
 };
 
 function updateZoomUi() {
+  const ready = S.chartsReady && S.hours.length > 0;
+  ["btnPanLeft", "btnPanRight", "btnZoomIn", "btnZoomOut", "btnYMode", "btnZoomReset"].forEach((id) => {
+    if ($(id)) $(id).disabled = !ready;
+  });
   const lbl = $("zoomLabel");
-  if (lbl) lbl.textContent = `View: ${S.chartWindow} h · Y: ${S.yFixed ? "Fixed" : "Auto-fit"}`;
+  if (lbl) {
+    lbl.textContent = ready
+      ? `Showing ${S.viewStart + 1}–${S.viewStart + S.viewCount} of ${S.hours.length} h · Y: ${S.yFixed ? "Fixed" : "Auto-fit"}`
+      : "Charts appear at the end of the simulation";
+  }
   const yBtn = $("btnYMode");
   if (yBtn) {
     yBtn.textContent = S.yFixed ? "Y: Fixed" : "Y: Auto-fit";
@@ -421,16 +435,53 @@ function updateZoomUi() {
   }
 }
 
+function showFullCharts() {
+  if (!S.hours.length) return;
+  S.chartsReady = true;
+  S.viewStart = 0;
+  S.viewCount = S.hours.length;
+  $("chartPlaceholder").classList.add("hidden");
+  $("chartArea").classList.remove("hidden");
+  updateZoomUi();
+  drawCharts();
+}
+
+function clampView() {
+  const total = S.hours.length;
+  S.viewCount = Math.max(12, Math.min(total, S.viewCount));
+  S.viewStart = Math.max(0, Math.min(total - S.viewCount, S.viewStart));
+}
+
+$("btnShowCharts").onclick = showFullCharts;
 $("btnZoomIn").onclick = () => {
-  const smaller = ZOOM_STEPS.filter((w) => w < S.chartWindow);
-  if (smaller.length) S.chartWindow = smaller[smaller.length - 1];
+  if (!S.chartsReady) return;
+  const center = S.viewStart + S.viewCount / 2;
+  S.viewCount = Math.max(12, Math.round(S.viewCount / 2));
+  S.viewStart = Math.round(center - S.viewCount / 2);
+  clampView();
   updateZoomUi();
   drawCharts();
 };
 $("btnZoomOut").onclick = () => {
-  const maxW = Math.max(S.total || 720, 100);
-  const larger = ZOOM_STEPS.filter((w) => w > S.chartWindow && w <= maxW);
-  S.chartWindow = larger.length ? larger[0] : maxW;
+  if (!S.chartsReady) return;
+  const center = S.viewStart + S.viewCount / 2;
+  S.viewCount = Math.min(S.hours.length, Math.round(S.viewCount * 2));
+  S.viewStart = Math.round(center - S.viewCount / 2);
+  clampView();
+  updateZoomUi();
+  drawCharts();
+};
+$("btnPanLeft").onclick = () => {
+  if (!S.chartsReady) return;
+  S.viewStart -= Math.max(1, Math.round(S.viewCount * 0.25));
+  clampView();
+  updateZoomUi();
+  drawCharts();
+};
+$("btnPanRight").onclick = () => {
+  if (!S.chartsReady) return;
+  S.viewStart += Math.max(1, Math.round(S.viewCount * 0.25));
+  clampView();
   updateZoomUi();
   drawCharts();
 };
@@ -440,11 +491,30 @@ $("btnYMode").onclick = () => {
   drawCharts();
 };
 $("btnZoomReset").onclick = () => {
-  S.chartWindow = 100;
   S.yFixed = true;
-  updateZoomUi();
-  drawCharts();
+  showFullCharts();
 };
+
+// Drag to pan/maneuver on any chart canvas
+["chartEff", "chartInf", "chartAer"].forEach((id) => {
+  const c = $(id);
+  let dragging = false, startX = 0, startView = 0;
+  c.addEventListener("mousedown", (e) => {
+    if (!S.chartsReady) return;
+    dragging = true; startX = e.clientX; startView = S.viewStart;
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - startX;
+    const plotW = Math.max(c.clientWidth - 56, 100);
+    const hoursPerPx = S.viewCount / plotW;
+    S.viewStart = Math.round(startView - dx * hoursPerPx);
+    clampView();
+    updateZoomUi();
+    drawCharts();
+  });
+  window.addEventListener("mouseup", () => { dragging = false; });
+});
 
 function lineChart(canvas, { series, limits = [], log = false, shade = null, truth = null, fixedMin = null, fixedMax = null, hideAxis = false, windowStart = 0 }) {
   const dpr = window.devicePixelRatio || 1;
@@ -454,7 +524,7 @@ function lineChart(canvas, { series, limits = [], log = false, shade = null, tru
   g.scale(dpr, dpr);
   g.clearRect(0, 0, W, H);
   const L = 46, R = 10, T = 8, B = 22;
-  const n = Math.max(S.chartWindow, 2);
+  const n = Math.max(S.viewCount, 2);
   const tf = (v) => (log ? Math.log10(Math.max(v, 1)) : v);
   let vals = series.flatMap((s) => s.data.filter((v) => v !== null).map(tf));
   limits.forEach((l) => vals.push(tf(l.value)));
@@ -529,9 +599,10 @@ function lineChart(canvas, { series, limits = [], log = false, shade = null, tru
 }
 
 function drawCharts() {
-  if (!S.hours.length || !S.snap) return;
-  const startIdx = Math.max(0, S.hours.length - S.chartWindow);
-  const win = S.hours.slice(startIdx);
+  if (!S.chartsReady || !S.hours.length || !S.snap) return;
+  clampView();
+  const startIdx = S.viewStart;
+  const win = S.hours.slice(startIdx, startIdx + S.viewCount);
 
   const limits = S.opts.norms[S.snap.norms].limits;
   const p = S.effParam;
@@ -563,7 +634,7 @@ function drawCharts() {
   });
   $("aerLegend").innerHTML = `<span style="color:${css("--water")}">━ DO (0–8 mg/L)</span>
     <span>┅ blowers (0–100%)</span><span style="color:${css("--ok")}">━ bacteria health (0–100%)</span>
-    <span>· last ${S.chartWindow} h window · orange/blue strip under influent = true event</span>`;
+    <span>· drag chart to pan · orange/blue strip under influent = true event</span>`;
 }
 window.addEventListener("resize", () => drawCharts());
 

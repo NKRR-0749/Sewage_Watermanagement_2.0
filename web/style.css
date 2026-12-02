@@ -107,7 +107,8 @@ td.pass { color: var(--ok); font-weight: 600; } td.fail { color: var(--bad); fon
 .tabs button { padding: 3px 9px; font-size: 12px; }
 .tabs button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .chart-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
-canvas { width: 100%; display: block; }
+canvas { width: 100%; display: block; cursor: grab; }
+canvas:active { cursor: grabbing; }
 .chart-legend span { margin-right: 12px; }
 
 #msgLog { list-style: none; margin: 0; padding: 0; height: 320px; overflow-y: auto; font-size: 12px; }

@@ -111,25 +111,31 @@
 
     <section class="card charts">
       <div class="chart-toolbar">
-        <span class="small muted" id="zoomLabel">View: 100 h · Y: Fixed</span>
+        <span class="small muted" id="zoomLabel">Charts appear at the end of the simulation</span>
         <div class="tabs">
-          <button id="btnZoomIn" title="Zoom in (fewer hours)">Zoom +</button>
-          <button id="btnZoomOut" title="Zoom out (more hours)">Zoom −</button>
-          <button id="btnYMode" title="Toggle fixed Y-axis vs auto-fit">Y: Fixed</button>
-          <button id="btnZoomReset" title="Reset to 100h fixed view">Reset</button>
+          <button id="btnShowCharts" title="Draw charts for hours simulated so far">Show now</button>
+          <button id="btnPanLeft" title="Pan left" disabled>◀</button>
+          <button id="btnPanRight" title="Pan right" disabled>▶</button>
+          <button id="btnZoomIn" title="Zoom in" disabled>Zoom +</button>
+          <button id="btnZoomOut" title="Zoom out" disabled>Zoom −</button>
+          <button id="btnYMode" title="Toggle fixed Y-axis vs auto-fit" disabled>Y: Fixed</button>
+          <button id="btnZoomReset" title="Reset to full view" disabled>Reset</button>
         </div>
       </div>
-      <div class="card-head">
-        <h2>Treated water (effluent)</h2>
-        <div class="tabs" id="effTabs"></div>
+      <p id="chartPlaceholder" class="small muted">Run the simulation to the end to generate the full graphs (you can then zoom and drag to pan). Or click <b>Show now</b> anytime.</p>
+      <div id="chartArea" class="hidden">
+        <div class="card-head">
+          <h2>Treated water (effluent)</h2>
+          <div class="tabs" id="effTabs"></div>
+        </div>
+        <canvas id="chartEff" height="200"></canvas>
+        <h3>Raw sewage arriving (influent) <span class="small muted">· shaded = alarm raised</span></h3>
+        <div class="tabs" id="infTabs"></div>
+        <canvas id="chartInf" height="160"></canvas>
+        <h3>Aeration tank</h3>
+        <canvas id="chartAer" height="160"></canvas>
+        <p class="small muted chart-legend" id="aerLegend"></p>
       </div>
-      <canvas id="chartEff" height="200"></canvas>
-      <h3>Raw sewage arriving (influent) <span class="small muted">· shaded = alarm raised</span></h3>
-      <div class="tabs" id="infTabs"></div>
-      <canvas id="chartInf" height="160"></canvas>
-      <h3>Aeration tank</h3>
-      <canvas id="chartAer" height="160"></canvas>
-      <p class="small muted chart-legend" id="aerLegend"></p>
     </section>
 
     <section class="card log">
